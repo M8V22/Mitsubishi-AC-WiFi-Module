@@ -1,0 +1,144 @@
+# Mitsubishi AC Wi-Fi Module
+
+# Connects to the internal CN105 connector present on most mitsubishi AC units and heat pumps
+# Uses ESPHome and 
+
+substitutions:
+  name: mitsubishi-ac
+  friendly_name: "Mitsubishi AC"
+  # Some devices work on 2400 and some work on 9600 bps, so try either one to see which works
+  baud_rate: 2400
+  #baud_rate: 9600
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  #project:
+    #name: m8v22.mitsubishi-ac-wifi-module
+    #version: "1.0"
+  # Fix for Wi-Fi 802.11n connectivity
+  # https://github.com/esp8266/Arduino/issues/7965#issuecomment-962264546
+  build_flags: -DPIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK22x_190313
+  #build_flags: -DPIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK221
+
+esp8266:
+  board: esp01_1m
+  # Needed for factory_reset component
+  restore_from_flash: true
+
+wifi:
+  ap:
+    ssid: ${friendly_name}
+  # Enable power save mode for the wifi interface, possible reduced reliability. Available modes: NONE, LIGHT, HIGH
+  power_save_mode: light
+
+captive_portal:
+
+# ESP-01 only has one hardware UART that is used for the AC, so log over WiFi
+logger:
+  baud_rate: 0
+  level: INFO
+
+api:
+  # Ovo cemo probat dodat, ali nez kako se to ponasa kad deployas na vise uredjaja
+  encryption:
+    # Navodno bi trebalo radit bez keya, ako stavis encryption da se 
+    #key: "oc0LEhFhi5yq68hrDEen823OPfeDcwgfoKgltPavhyo="
+
+ota:
+  - platform: esphome
+    encryption:
+      # Isprobati malo ovo
+      #allow_plaintext_upload: true
+
+dashboard_import:
+  package_import_url: "http://192.168.1.22/Mitsubishi AC lite.yaml"
+  import_full_config: false
+
+uart:
+  id: ac_uart
+  # Some devices support either 2400 or 9600 bps, so try either one to see which one works
+  baud_rate: ${baud_rate}
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+
+mitsubishi_cn105:
+  id: ac
+  uart_id: ac_uart
+  update_interval: 2s
+
+climate:
+  - platform: mitsubishi_cn105
+    # Vidit malo radi li ovo dobro, id ne treba ako ima ovoga
+    #id: ${name}
+    name: None
+    #name: ${friendly_name}
+    mitsubishi_cn105_id: ac
+    supported_swing_modes: VERTICAL
+    #visual:
+      #min_temperature: 18
+      #max_temperature: 25
+
+select:
+  - platform: mitsubishi_cn105
+    mitsubishi_cn105_id: ac
+    vertical_vane_direction:
+      # Mislim da moze bez svega ovoga
+      name: "Vertical Vane"
+    #horizontal_vane_direction:
+      #name: "Horizontal Vane"
+    disabled_by_default: true
+  # Show the vertical vane as arrows instead of numbers 1 - 5
+  - platform: template
+    #id: custom_vertical_vane
+    #name: "Vertical Vane"
+    name: "custom Vertical Vane"
+    optimistic: true
+    options:
+      - "↑↑"
+      - "↑"
+      - "—"
+      - "↓"
+      - "↓↓"
+      - "Swing"
+      - "Auto"
+    set_action:
+      - mitsubishi_cn105.vane.control:
+          id: ac
+          vertical:
+            direction: !lambda |-
+              if (x == "↑↑") return VERTICAL_VANE_MODE_POSITION_1;
+              if (x == "↑") return VERTICAL_VANE_MODE_POSITION_2;
+              if (x == "—") return VERTICAL_VANE_MODE_POSITION_3;
+              if (x == "↓") return VERTICAL_VANE_MODE_POSITION_4;
+              if (x == "↓↓") return VERTICAL_VANE_MODE_POSITION_5;
+              if (x == "Swing") return VERTICAL_VANE_MODE_SWING;
+              return VERTICAL_VANE_MODE_AUTO;
+
+# Report wifi signal strength
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi Signal strength"
+    # Provjerit kako se stavlja samo % mozda
+    unit_of_measurement: "Signal %"
+    update_interval: 60s
+    filters:
+      # Add a filter to average out the last 15 readings
+      - sliding_window_moving_average:
+          window_size: 15
+          send_every: 15
+      # Convert the received signal strength in dBm to %
+      - lambda: return min(max(2 * (x + 100.0), 0.0), 100.0);
+    # Nez sta ovo radi pa treba vidit kakav je efekt
+    entity_category: "diagnostic"
+    #device_class: ""
+    #device_class: "signal_strength"
+    disabled_by_default: true
+
+# Allows the device to be reset to factory defults after it has been reset 5 times in 20 seconds
+factory_reset:
+  resets_required: 5
+  max_delay: 20s
