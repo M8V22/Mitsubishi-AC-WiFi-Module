@@ -13,9 +13,9 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  #project:
-    #name: m8v22.mitsubishi-ac-wifi-module
-    #version: "1.0"
+  project:
+    name: m8v22.mitsubishi-ac-wifi-module
+    version: "1.0"
   # Fix for Wi-Fi 802.11n connectivity
   # https://github.com/esp8266/Arduino/issues/7965#issuecomment-962264546
   build_flags: -DPIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK22x_190313
@@ -41,18 +41,18 @@ logger:
 
 api:
   # Ovo cemo probat dodat, ali nez kako se to ponasa kad deployas na vise uredjaja
-  encryption:
+  #encryption:
     # Navodno bi trebalo radit bez keya, ako stavis encryption da se 
     #key: "oc0LEhFhi5yq68hrDEen823OPfeDcwgfoKgltPavhyo="
 
 ota:
   - platform: esphome
-    encryption:
+    #encryption:
       # Isprobati malo ovo
       #allow_plaintext_upload: true
 
 dashboard_import:
-  package_import_url: "http://192.168.1.22/Mitsubishi AC lite.yaml"
+  package_import_url: "github://M8V22/Mitsubishi-AC-WiFi-Module/Mitsubishi_AC_lite.yaml@main"
   import_full_config: false
 
 uart:
@@ -90,7 +90,7 @@ select:
       name: "Vertical Vane"
     #horizontal_vane_direction:
       #name: "Horizontal Vane"
-    disabled_by_default: true
+    #disabled_by_default: true
   # Show the vertical vane as arrows instead of numbers 1 - 5
   - platform: template
     #id: custom_vertical_vane
