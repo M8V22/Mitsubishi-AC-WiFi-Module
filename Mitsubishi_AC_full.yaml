@@ -1,0 +1,185 @@
+# Mitsubishi AC Wi-Fi Module
+
+# Connects to the internal CN105 connector present on most mitsubishi AC units and heat pumps
+# Uses a custom PCB with an ESP-01 module and ESPHome firmware
+
+# This config file uses the advanced Mitsubishi CN105 ESPHome component
+# https://github.com/MitsubishiCN105ESPHome/MitsubishiCN105ESPHome
+
+# An alternative to this project could be mitsubishi2MQTT firmware, but it has proven somwhat unreliable in practice:
+# https://github.com/gysmo38/mitsubishi2MQTT
+# https://github.com/dzungpv/mitsubishi2MQTT
+# https://chrdavis.github.io/hacking-a-mitsubishi-heat-pump-Part-1/
+# https://community.home-assistant.io/t/mitsubishi2mqtt/581325
+# https://github.com/gysmo38/mitsubishi2MQTT/issues/249
+
+# Here are a couple of legacy alternatives:
+# https://nicegear.nz/blog/hacking-a-mitsubishi-heat-pump-air-conditioner/
+# https://github.com/unixko/MitsuCon
+
+# Values below can be tweaked
+substitutions:
+  name: mitsubishi-ac
+  friendly_name: "Mitsubishi AC"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  project:
+    name: m8v22.mitsubishi-ac-wifi-module
+    version: "1.0"
+  # Fix for Wi-Fi 802.11n connectivity
+  # https://github.com/esp8266/Arduino/issues/7965#issuecomment-962264546
+  build_flags: -DPIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK22x_190313
+  #build_flags: -DPIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK221
+
+esp8266:
+  board: esp01_1m
+  # Needed for factory_reset component
+  restore_from_flash: true
+
+wifi:
+  ap:
+    ssid: ${friendly_name}
+  # Enable power save mode for the wifi interface, possible reduced reliability. Available modes: NONE, LIGHT, HIGH
+  power_save_mode: light
+
+captive_portal:
+
+# ESP's UART0 is used for the AC, so log only over WiFi
+logger:
+  baud_rate: 0
+  level: INFO
+
+# Don't use encryption to allow the device to be used out of the box. It can optionally be set up while adopting the device into ESPHome
+api:
+
+ota:
+  platform: esphome
+
+# Allows the device to be autodiscovered by ESPHome Device Builder
+# https://esphome.io/guides/creators/
+dashboard_import:
+  package_import_url: "github://M8V22/Mitsubishi-AC-WiFi-Module/Mitsubishi_AC_full.yaml@main"
+  import_full_config: true
+
+external_components:
+  - source: github://MitsubishiCN105ESPHome/MitsubishiCN105ESPHome
+
+uart:
+  id: ac_uart
+  # Some devices work on 2400 and some work on 9600 bps, so try either one to see which works
+  baud_rate: 2400
+  #baud_rate: 9600
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+
+climate:
+  - platform: cn105
+    name: "${friendly_name}"
+    icon: mdi:heat-pump
+    update_interval: 2s
+    # Set min and max temperature limit
+    visual:
+      min_temperature: 16 # Adjust to your unit's min temp. SmartSet units can go to 10C for heating
+      max_temperature: 31
+      temperature_step:
+        target_temperature: 1
+        current_temperature: 0.5
+    # Comment and uncommment if your AC has vertical and/or horizontal vane control
+    vertical_vane_select:
+      name: Vertical Vane
+      disabled_by_default: false
+    horizontal_vane_select:
+      name: Horizontal Vane
+      disabled_by_default: true
+    # Explicitly set supported modes
+    supports:
+      dual_setpoint: false
+      #mode: [AUTO, COOL, HEAT, DRY, FAN_ONLY]
+      #fan_mode: [AUTO, QUIET, LOW, MEDIUM, HIGH]
+      # Select supported vane swing modes: OFF, VERTICAL, HORIZONTAL, BOTH
+      swing_mode: ["OFF", VERTICAL]
+
+    # Some additional controls, mostly available on higher end units
+    # More information here: https://github.com/MitsubishiCN105ESPHome/MitsubishiCN105ESPHome#climate-component-full-example
+    # Uncomment and enable if your unit supports them
+    #airflow_control_select:
+      #name: Airflow Control
+      #disabled_by_default: true
+    #night_mode_switch:
+      #name: Night mode
+      #disabled_by_default: true
+    #circulator_switch:
+      #name: Circulator
+      #disabled_by_default: true
+    #air_purifier_switch:
+      #name: Air purifier
+      #disabled_by_default: true
+
+    # Additional sensors, not present on all models
+    outside_air_temperature_sensor:
+      name: Outside Air Temperature
+      disabled_by_default: false
+    #isee_sensor:
+      #name: i-See Sensor
+      #disabled_by_default: true
+
+    # Additional diagnostic sensors for better tracking of the unit's status, power consumption, etc.
+    input_power_sensor:
+      name: Input Power
+      entity_category: diagnostic
+      disabled_by_default: true
+    kwh_sensor:
+      name: Energy Usage
+      entity_category: diagnostic
+      disabled_by_default: true
+    compressor_frequency_sensor:
+      name: Compressor Frequency
+      # Set to false to report 0 Hz while this indoor unit is idle (filters noise on some models, e.g. PAA/PUZ)
+      # report_when_idle: true
+      entity_category: diagnostic
+      disabled_by_default: true
+    runtime_hours_sensor:
+      name: Runtime Hours
+      entity_category: diagnostic
+      disabled_by_default: true
+    stage_sensor:
+      name: Stage
+      # Set to true for 2-stage systems or if activity indicator is unreliable
+      # use_as_operating_fallback: false
+      entity_category: diagnostic
+      disabled_by_default: true
+    sub_mode_sensor:
+      name: Sub Mode
+      entity_category: diagnostic
+      disabled_by_default: true
+    auto_sub_mode_sensor:
+      name: Auto Sub Mode
+      entity_category: diagnostic
+      disabled_by_default: true
+
+# Report wifi signal strength
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi Signal strength"
+    # Uncomment if using the filter to convert dBm to % to change the measurement unit
+    #unit_of_measurement: "%"
+    update_interval: 60s
+    filters:
+      # Add a filter to average out the last 15 readings
+      - sliding_window_moving_average:
+          window_size: 15
+          send_every: 15
+      # Convert the received signal strength in dBm to %
+      #- lambda: return min(max(2 * (x + 100.0), 0.0), 100.0);
+    entity_category: "diagnostic"
+    disabled_by_default: true
+
+# Allows the device to be reset to factory defults after it has been reset 5 times in 10 seconds
+factory_reset:
+  resets_required: 5
+  max_delay: 10s
