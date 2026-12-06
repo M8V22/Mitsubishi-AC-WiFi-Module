@@ -25,6 +25,8 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
+  # Can be removed if you are using only one device
+  name_add_mac_suffix: true
   project:
     name: m8v22.mitsubishi-ac-wifi-module
     version: "1.0"
